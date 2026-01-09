@@ -54,10 +54,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/enoch-tetteh/vertector-adk-runner"
-Repository = "https://github.com/enoch-tetteh/vertector-adk-runner"
-Documentation = "https://github.com/enoch-tetteh/vertector-adk-runner#readme"
-Issues = "https://github.com/enoch-tetteh/vertector-adk-runner/issues"
+Homepage = "https://github.com/vertector/vertector-adk-runner"
+Repository = "https://github.com/vertector/vertector-adk-runner"
+Documentation = "https://github.com/vertector/vertector-adk-runner#readme"
+Issues = "https://github.com/vertector/vertector-adk-runner/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/vertector_adk_runner"]

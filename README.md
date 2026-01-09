@@ -19,7 +19,7 @@ Enterprise-grade Google ADK Agent Runner with comprehensive error handling, obse
 pip install vertector-adk-runner
 
 # Install from GitHub
-pip install git+https://github.com/enoch-tetteh/vertector-adk-runner.git
+pip install git+https://github.com/vertector/vertector-adk-runner.git
 
 # Install with UV
 uv pip install vertector-adk-runner
