@@ -1,5 +1,5 @@
 """
-Enterprise-Grade Google ADK Agent Runner Package
+Vertector ADK Runner - Enterprise-grade Google ADK Agent Runner
 
 This package provides production-ready utilities for running ADK agents with:
 - Comprehensive error handling and recovery
@@ -9,24 +9,28 @@ This package provides production-ready utilities for running ADK agents with:
 - Retry logic with exponential backoff
 """
 
-from .adk_agent_runner import (
-    AgentRunner,
-    AgentRunnerPool,
-    AgentMetrics,
-    AgentStatus,
-    RunnerConfig,
-    get_global_pool,
-    create_agent_runner,
-)
+from ._version import __version__
+from .utils import RunnerConfig, AgentMetrics, AgentStatus
+from .core import AgentRunner, AgentRunnerPool, get_global_pool, create_agent_runner
 
 __all__ = [
-    "AgentRunner",
-    "AgentRunnerPool",
+    # Version
+    "__version__",
+    # Configuration
+    "RunnerConfig",
+    # Metrics
     "AgentMetrics",
     "AgentStatus",
-    "RunnerConfig",
+    # Core
+    "AgentRunner",
+    "AgentRunnerPool",
     "get_global_pool",
     "create_agent_runner",
 ]
 
-__version__ = "0.1.0"
+# Optional: RedisSessionService (requires redis extra)
+try:
+    from .sessions import RedisSessionService
+    __all__.append("RedisSessionService")
+except ImportError:
+    pass  # redis not installed, skip

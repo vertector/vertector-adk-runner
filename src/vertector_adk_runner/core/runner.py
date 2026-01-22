@@ -16,62 +16,16 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Any, Dict, List, Optional, Callable
 from datetime import datetime, timedelta
+from typing import Any, Callable, Dict, List, Optional
 
 from google.adk.agents import Agent
-from google.adk.runners import Runner
 from google.adk.events import Event
+from google.adk.runners import Runner
 from google.genai import types
 
-
-class AgentStatus(Enum):
-    """Agent execution status."""
-    IDLE = "idle"
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    TIMEOUT = "timeout"
-
-
-@dataclass
-class AgentMetrics:
-    """Metrics for agent execution."""
-    invocation_count: int = 0
-    success_count: int = 0
-    failure_count: int = 0
-    total_duration_ms: float = 0.0
-    average_duration_ms: float = 0.0
-    last_invocation_time: Optional[datetime] = None
-    error_messages: List[str] = field(default_factory=list)
-
-    def update(self, duration_ms: float, success: bool, error_msg: Optional[str] = None):
-        """Update metrics after an invocation."""
-        self.invocation_count += 1
-        self.total_duration_ms += duration_ms
-        self.average_duration_ms = self.total_duration_ms / self.invocation_count
-        self.last_invocation_time = datetime.now()
-        
-        if success:
-            self.success_count += 1
-        else:
-            self.failure_count += 1
-            if error_msg and len(self.error_messages) < 100:  # Keep last 100 errors
-                self.error_messages.append(f"[{datetime.now().isoformat()}] {error_msg}")
-
-
-@dataclass
-class RunnerConfig:
-    """Configuration for the AgentRunner."""
-    max_retries: int = 3
-    retry_delay_seconds: float = 1.0
-    timeout_seconds: Optional[float] = 300.0  # 5 minutes default
-    enable_verbose_logging: bool = False
-    log_events: bool = False
-    session_ttl_seconds: Optional[int] = 3600  # 1 hour default
-    max_error_history: int = 100
+from ..utils.config import RunnerConfig
+from ..utils.metrics import AgentMetrics, AgentStatus
 
 
 class AgentRunner:
