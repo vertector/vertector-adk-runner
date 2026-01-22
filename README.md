@@ -7,6 +7,8 @@ Enterprise-grade Google ADK Agent Runner with comprehensive error handling, obse
 - **Comprehensive Error Handling**: Automatic retry with exponential backoff
 - **Timeout Management**: Configurable timeouts with graceful handling
 - **Session Lifecycle Management**: Automatic session creation and cleanup
+  - **Redis Support**: Production-ready Redis session backend
+  - **In-Memory**: Lightweight in-memory session support for testing
 - **Observability**: Built-in metrics and structured logging
 - **Thread-Safe**: Async-first design with proper locking
 - **Production-Ready**: Battle-tested error recovery and resilience
@@ -15,14 +17,14 @@ Enterprise-grade Google ADK Agent Runner with comprehensive error handling, obse
 ## Installation
 
 ```bash
-# Install from PyPI (when published)
+# Install core package
 pip install vertector-adk-runner
 
-# Install from GitHub
-pip install git+https://github.com/vertector/vertector-adk-runner.git
+# Install with Redis support
+pip install vertector-adk-runner[redis]
 
-# Install with UV
-uv pip install vertector-adk-runner
+# Install all features
+pip install vertector-adk-runner[all]
 ```
 
 ## Quick Start
@@ -32,17 +34,20 @@ import asyncio
 from google.adk.agents import Agent
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
+from google.adk.models.lite_llm import LiteLlm
 from vertector_adk_runner import AgentRunner, RunnerConfig
 
 async def main():
-    # Create your ADK agent
+    # 1. Setup ADK components
+    # Using LiteLlm as the model interface
+    llm = LiteLlm(model="ollama_chat/ministral-3:8b")
+    
     agent = Agent(
         name="my_agent",
-        model="gemini-2.5-flash",
+        model=llm,
         instruction="You are a helpful assistant.",
     )
 
-    # Setup session service and ADK runner
     session_service = InMemorySessionService()
     adk_runner = Runner(
         agent=agent,
@@ -50,7 +55,7 @@ async def main():
         session_service=session_service,
     )
 
-    # Create AgentRunner with configuration
+    # 2. Create AgentRunner with configuration
     runner = AgentRunner(
         agent=agent,
         runner=adk_runner,
@@ -60,10 +65,10 @@ async def main():
             timeout_seconds=60,
             enable_verbose_logging=True,
         ),
-        auto_create_session=True,
+        auto_create_session=True, # Will auto-generate session_id if None
     )
 
-    # Use with context manager for automatic cleanup
+    # 3. Use with context manager for automatic cleanup
     async with runner:
         # Call the agent
         response = await runner.call_async("Hello, how are you?")
@@ -72,8 +77,38 @@ async def main():
         # Check metrics
         print(f"Metrics: {runner.metrics}")
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
+
+## Using Redis Session Service
+
+For production deployments, execute with the Redis backend for persistent sessions:
+
+```python
+from vertector_adk_runner import AgentRunner, RedisSessionService
+
+# Initialize Redis Service
+session_service = RedisSessionService(
+    host="localhost",
+    port=6379,
+    session_ttl_seconds=3600,
+    key_prefix="myapp:session:"
+)
+
+# Use in Runner
+runner = Runner(
+    agent=agent,
+    app_name="my_app",
+    session_service=session_service
+)
+
+# ... interact with agent ...
+```
+
+**Prerequisites:**
+- `pip install vertector-adk-runner[redis]`
+- Running Redis instance (e.g., `docker run -p 6379:6379 redis:7`)
 
 ## Configuration
 
@@ -102,59 +137,22 @@ For managing multiple concurrent agents:
 ```python
 from vertector_adk_runner import AgentRunnerPool
 
-pool = AgentRunnerPool(max_workers=10)
+# Create a pool manager
+pool = AgentRunnerPool()
 
-# Submit multiple tasks
-tasks = [
-    pool.submit_task(agent, runner, "user1", "Task 1"),
-    pool.submit_task(agent, runner, "user2", "Task 2"),
-    pool.submit_task(agent, runner, "user3", "Task 3"),
-]
+# Create or retrieve runners for users
+runner1 = pool.create_runner(agent, runner, "user1")
+runner2 = pool.create_runner(agent, runner, "user2")
 
-# Wait for all to complete
-results = await asyncio.gather(*tasks)
+# Runners are cached and reused
+runner1_again = pool.get_runner("user1", runner1.session_id)
+assert runner1 is runner1_again
 
-# Cleanup
-await pool.shutdown()
-```
+# Metrics across the pool
+stats = pool.get_all_metrics()
 
-### Custom Event Handling
-
-```python
-from google.adk.events import Event
-
-def my_event_handler(event: Event):
-    print(f"Event: {event.type}")
-    if hasattr(event, 'content'):
-        print(f"Content: {event.content}")
-
-response = await runner.call_async(
-    "What is the weather?",
-    on_event=my_event_handler,
-)
-```
-
-### Session Management
-
-```python
-# Create runner with specific session ID
-runner = AgentRunner(
-    agent=agent,
-    runner=adk_runner,
-    user_id="user123",
-    session_id="my-session-id",
-    auto_create_session=True,
-)
-
-# Get session information
-session = await runner.get_session()
-print(f"Session state: {session.state}")
-
-# Clear session history
-await runner.clear_session()
-
-# Delete session
-await runner.delete_session()
+# Cleanup inactive runners
+pool.cleanup_inactive(max_age_seconds=3600)
 ```
 
 ### Metrics and Observability
@@ -170,101 +168,32 @@ print(f"Last invocation: {metrics.last_invocation_time}")
 
 # Get metrics summary
 summary = runner.get_metrics_summary()
-print(summary)
 ```
 
-## Error Handling
+## Package Structure
 
-The runner provides comprehensive error handling with automatic retries:
+The package is organized for modularity:
 
-```python
-from vertector_adk_runner import AgentStatus
-
-try:
-    response = await runner.call_async("Your message here")
-except asyncio.TimeoutError:
-    print("Agent execution timed out")
-    print(f"Status: {runner.status}")
-except RuntimeError as e:
-    print(f"Agent failed after all retries: {e}")
-    print(f"Error history: {runner.metrics.error_messages}")
-```
-
-## API Reference
-
-### AgentRunner
-
-Main class for executing ADK agents with enterprise features.
-
-**Methods:**
-
-- `call_async(user_message, on_event=None, **kwargs)`: Execute agent and return response
-- `get_session()`: Retrieve current session
-- `clear_session()`: Clear session history
-- `delete_session()`: Delete the session
-- `get_metrics_summary()`: Get formatted metrics summary
-- `reset_metrics()`: Reset all metrics
-
-**Properties:**
-
-- `status`: Current execution status (AgentStatus enum)
-- `metrics`: AgentMetrics object with execution statistics
-- `session_id`: Current session identifier
-
-### AgentRunnerPool
-
-Pool for managing concurrent agent executions.
-
-**Methods:**
-
-- `submit_task(agent, runner, user_id, message, config=None)`: Submit task to pool
-- `shutdown(wait=True)`: Shutdown the pool
-- `get_stats()`: Get pool statistics
-
-### AgentMetrics
-
-Metrics tracking for agent executions.
-
-**Attributes:**
-
-- `invocation_count`: Total number of invocations
-- `success_count`: Number of successful invocations
-- `failure_count`: Number of failed invocations
-- `total_duration_ms`: Total execution time
-- `average_duration_ms`: Average execution time
-- `last_invocation_time`: Timestamp of last invocation
-- `error_messages`: List of recent error messages
-
-### AgentStatus
-
-Enum for agent execution status.
-
-**Values:**
-
-- `IDLE`: Agent is idle
-- `RUNNING`: Agent is currently executing
-- `COMPLETED`: Agent completed successfully
-- `FAILED`: Agent execution failed
-- `TIMEOUT`: Agent execution timed out
+- `vertector_adk_runner.core`: Core runner logic (`AgentRunner`, `AgentRunnerPool`)
+- `vertector_adk_runner.sessions`: Session backends (`RedisSessionService`)
+- `vertector_adk_runner.utils`: Configuration and metrics types
 
 ## Development
 
 ```bash
 # Clone repository
-git clone https://github.com/enoch-tetteh/vertector-adk-runner.git
+git clone https://github.com/vertector/vertector-adk-runner.git
 cd vertector-adk-runner
 
 # Install development dependencies
-uv pip install -e ".[dev]"
+pip install -e ".[dev,redis]"
 
 # Run tests
 pytest
 
-# Run linting
+# Run checks
 ruff check src/
 black --check src/
-
-# Type checking
 mypy src/
 ```
 
@@ -279,9 +208,5 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 ## Support
 
 For issues and questions:
-- GitHub Issues: https://github.com/enoch-tetteh/vertector-adk-runner/issues
+- GitHub Issues: https://github.com/vertector/vertector-adk-runner/issues
 - Email: cutetetteh@gmail.com
-
-## Acknowledgments
-
-Built for production use with Google Agent Development Kit (ADK).
